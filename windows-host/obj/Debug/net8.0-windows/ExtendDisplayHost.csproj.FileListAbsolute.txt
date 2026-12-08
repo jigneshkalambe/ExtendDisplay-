@@ -1,0 +1,15 @@
+D:\Full Stack Projects\ExtendDisplay\windows-host\bin\Debug\net8.0-windows\ExtendDisplayHost.exe
+D:\Full Stack Projects\ExtendDisplay\windows-host\bin\Debug\net8.0-windows\ExtendDisplayHost.deps.json
+D:\Full Stack Projects\ExtendDisplay\windows-host\bin\Debug\net8.0-windows\ExtendDisplayHost.runtimeconfig.json
+D:\Full Stack Projects\ExtendDisplay\windows-host\bin\Debug\net8.0-windows\ExtendDisplayHost.dll
+D:\Full Stack Projects\ExtendDisplay\windows-host\bin\Debug\net8.0-windows\ExtendDisplayHost.pdb
+D:\Full Stack Projects\ExtendDisplay\windows-host\obj\Debug\net8.0-windows\ExtendDisplayHost.GeneratedMSBuildEditorConfig.editorconfig
+D:\Full Stack Projects\ExtendDisplay\windows-host\obj\Debug\net8.0-windows\ExtendDisplayHost.AssemblyInfoInputs.cache
+D:\Full Stack Projects\ExtendDisplay\windows-host\obj\Debug\net8.0-windows\ExtendDisplayHost.AssemblyInfo.cs
+D:\Full Stack Projects\ExtendDisplay\windows-host\obj\Debug\net8.0-windows\ExtendDisplayHost.csproj.CoreCompileInputs.cache
+D:\Full Stack Projects\ExtendDisplay\windows-host\obj\Debug\net8.0-windows\ExtendDisplayHost.sourcelink.json
+D:\Full Stack Projects\ExtendDisplay\windows-host\obj\Debug\net8.0-windows\ExtendDisplayHost.dll
+D:\Full Stack Projects\ExtendDisplay\windows-host\obj\Debug\net8.0-windows\refint\ExtendDisplayHost.dll
+D:\Full Stack Projects\ExtendDisplay\windows-host\obj\Debug\net8.0-windows\ExtendDisplayHost.pdb
+D:\Full Stack Projects\ExtendDisplay\windows-host\obj\Debug\net8.0-windows\ExtendDisplayHost.genruntimeconfig.cache
+D:\Full Stack Projects\ExtendDisplay\windows-host\obj\Debug\net8.0-windows\ref\ExtendDisplayHost.dll

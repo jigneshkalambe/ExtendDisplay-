@@ -9,11 +9,19 @@ internal static class Program
 {
     private const int Port = 5555;
     private const int TargetFps = 60;
-    private const string Bitrate = "20M";
+    private const string Bitrate = "14M";
+
+    private static string _ffmpegExe = "ffmpeg";
+    private static string _adbExe = "adb";
 
     private static async Task Main(string[] args)
     {
         Console.WriteLine("=== ExtendDisplay Windows Host ===");
+
+        _ffmpegExe = ResolveExecutable("ffmpeg.exe");
+        _adbExe = ResolveExecutable("adb.exe");
+        Console.WriteLine($"FFmpeg: {_ffmpegExe}");
+        Console.WriteLine($"ADB:    {_adbExe}");
 
         var monitors = Win32Input.GetMonitors();
         for (int i = 0; i < monitors.Count; i++)
@@ -150,14 +158,15 @@ internal static class Program
             "h264_nvenc" => $"-vf \"hwdownload,format=bgra,format=nv12\" -c:v h264_nvenc -preset p1 -tune ull -rc cbr -b:v {Bitrate} -bf 0 -g {TargetFps}",
             "h264_qsv" => $"-vf \"hwdownload,format=bgra,format=nv12\" -c:v h264_qsv -preset veryfast -low_power 1 -b:v {Bitrate} -bf 0 -g {TargetFps}",
             "h264_amf" => $"-vf \"hwdownload,format=bgra,format=nv12\" -c:v h264_amf -usage ultralowlatency -rc cbr -b:v {Bitrate} -bf 0 -g {TargetFps}",
-            _ => $"-vf \"hwdownload,format=bgra,format=yuv420p\" -c:v libx264 -preset ultrafast -tune zerolatency -b:v {Bitrate} -bf 0 -g {TargetFps}"
+            "h264_mf" => $"-vf \"hwdownload,format=bgra,format=nv12\" -c:v h264_mf -rate_control cbr -b:v {Bitrate} -bf 0 -g {TargetFps}",
+            _ => $"-vf \"hwdownload,format=bgra,format=yuv420p\" -c:v libx264 -preset ultrafast -tune zerolatency -threads 4 -slices 4 -rc-lookahead 0 -sync-lookahead 0 -b:v {Bitrate} -bf 0 -g {TargetFps}"
         };
 
-        string args = $"-loglevel error -f lavfi -i ddagrab=output_idx={monitorIndex}:framerate={TargetFps}:draw_mouse=1 {encoderArgs} -f h264 pipe:1";
+        string args = $"-loglevel error -f lavfi -i ddagrab=output_idx={monitorIndex}:framerate={TargetFps}:draw_mouse=1 {encoderArgs} -flush_packets 1 -f h264 pipe:1";
 
         var psi = new ProcessStartInfo
         {
-            FileName = "ffmpeg",
+            FileName = _ffmpegExe,
             Arguments = args,
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -189,7 +198,7 @@ internal static class Program
         {
             var psi = new ProcessStartInfo
             {
-                FileName = "ffmpeg",
+                FileName = _ffmpegExe,
                 Arguments = "-hide_banner -encoders",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -202,7 +211,7 @@ internal static class Program
             proc.WaitForExit(3000);
 
             // Check hardware encoders in order of preference
-            foreach (string candidate in new[] { "h264_nvenc", "h264_qsv", "h264_amf" })
+            foreach (string candidate in new[] { "h264_nvenc", "h264_qsv", "h264_amf", "h264_mf" })
             {
                 if (output.Contains(candidate, StringComparison.Ordinal) && TestEncoder(candidate))
                 {
@@ -223,14 +232,14 @@ internal static class Program
         {
             var psi = new ProcessStartInfo
             {
-                FileName = "ffmpeg",
-                Arguments = $"-loglevel quiet -f lavfi -i color=black:s=256x256:d=0.1 -c:v {encoder} -f null -",
+                FileName = _ffmpegExe,
+                Arguments = $"-loglevel quiet -f lavfi -i color=black:s=256x256:d=0.1 -pix_fmt nv12 -c:v {encoder} -f null -",
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
             using var proc = Process.Start(psi);
             if (proc is null) return false;
-            proc.WaitForExit(3000);
+            proc.WaitForExit(5000);
             return proc.ExitCode == 0;
         }
         catch
@@ -245,7 +254,7 @@ internal static class Program
         {
             var psi = new ProcessStartInfo
             {
-                FileName = "adb",
+                FileName = _adbExe,
                 Arguments = $"reverse tcp:{Port} tcp:{Port}",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -267,5 +276,40 @@ internal static class Program
         {
             Console.WriteLine("[ADB] 'adb' not found in PATH yet. Run 'adb reverse tcp:5555 tcp:5555' manually once installed.");
         }
+    }
+
+    private static string ResolveExecutable(string exeName)
+    {
+        // 1. Check PATH
+        string? pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrEmpty(pathEnv))
+        {
+            foreach (string dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string candidate = Path.Combine(dir.Trim(), exeName);
+                if (File.Exists(candidate)) return candidate;
+            }
+        }
+
+        // 2. Check WinGet Links & Packages folders
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        string wingetLink = Path.Combine(localAppData, "Microsoft", "WinGet", "Links", exeName);
+        if (File.Exists(wingetLink)) return wingetLink;
+
+        string wingetPackages = Path.Combine(localAppData, "Microsoft", "WinGet", "Packages");
+        if (Directory.Exists(wingetPackages))
+        {
+            try
+            {
+                string? found = Directory.EnumerateFiles(wingetPackages, exeName, SearchOption.AllDirectories).FirstOrDefault();
+                if (found is not null) return found;
+            }
+            catch
+            {
+                // Ignore permission errors
+            }
+        }
+
+        return Path.GetFileNameWithoutExtension(exeName);
     }
 }

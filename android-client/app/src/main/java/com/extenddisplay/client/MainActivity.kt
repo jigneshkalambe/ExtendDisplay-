@@ -16,7 +16,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
@@ -162,7 +161,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     private fun streamAndDecode(input: InputStream, codec: MediaCodec) {
         val readBuf = ByteArray(65536)
-        val nalBuf = ByteArrayOutputStream(131072)
+        var nalBuf = ByteArray(524288)
+        var nalLen = 0
         val info = MediaCodec.BufferInfo()
         var zeroCount = 0
         var started = false
@@ -171,45 +171,65 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
             val n = input.read(readBuf)
             if (n <= 0) break
 
+            var chunkStart = 0
             for (i in 0 until n) {
-                val b = readBuf[i]
-                nalBuf.write(b.toInt())
-
-                if (b.toInt() == 0) {
+                val b = readBuf[i].toInt() and 0xFF
+                if (b == 0) {
                     zeroCount++
                 } else {
-                    if (b.toInt() == 1 && zeroCount >= 2) {
+                    if (b == 1 && zeroCount >= 2) {
                         val prefixLen = if (zeroCount >= 3) 4 else 3
-                        val data = nalBuf.toByteArray()
-                        if (started && data.size > prefixLen) {
-                            val nalEnd = data.size - prefixLen
-                            feedNal(codec, data, 0, nalEnd)
-                            drainDecoder(codec, info)
+                        val copyLen = (i + 1) - chunkStart
+                        if (nalLen + copyLen > nalBuf.size) {
+                            nalBuf = nalBuf.copyOf((nalLen + copyLen) * 2)
                         }
-                        nalBuf.reset()
+                        System.arraycopy(readBuf, chunkStart, nalBuf, nalLen, copyLen)
+                        nalLen += copyLen
+
+                        if (started && nalLen > prefixLen) {
+                            feedNal(codec, nalBuf, 0, nalLen - prefixLen, info)
+                        }
+
+                        nalBuf[0] = 0
+                        nalBuf[1] = 0
                         if (prefixLen == 4) {
-                            nalBuf.write(0)
+                            nalBuf[2] = 0
+                            nalBuf[3] = 1
+                            nalLen = 4
+                        } else {
+                            nalBuf[2] = 1
+                            nalLen = 3
                         }
-                        nalBuf.write(0)
-                        nalBuf.write(0)
-                        nalBuf.write(1)
+                        chunkStart = i + 1
                         started = true
                     }
                     zeroCount = 0
                 }
             }
+
+            if (chunkStart < n) {
+                val rem = n - chunkStart
+                if (nalLen + rem > nalBuf.size) {
+                    nalBuf = nalBuf.copyOf((nalLen + rem) * 2)
+                }
+                System.arraycopy(readBuf, chunkStart, nalBuf, nalLen, rem)
+                nalLen += rem
+            }
+            drainDecoder(codec, info)
         }
     }
 
-    private fun feedNal(codec: MediaCodec, data: ByteArray, offset: Int, length: Int) {
+    private fun feedNal(codec: MediaCodec, data: ByteArray, offset: Int, length: Int, info: MediaCodec.BufferInfo) {
         if (!running.get()) return
-        val index = codec.dequeueInputBuffer(10_000)
+        drainDecoder(codec, info)
+        val index = codec.dequeueInputBuffer(5_000)
         if (index >= 0) {
             val inputBuffer = codec.getInputBuffer(index) ?: return
             inputBuffer.clear()
             inputBuffer.put(data, offset, length)
             codec.queueInputBuffer(index, 0, length, System.nanoTime() / 1000L, 0)
         }
+        drainDecoder(codec, info)
     }
 
     private fun drainDecoder(codec: MediaCodec, info: MediaCodec.BufferInfo) {
